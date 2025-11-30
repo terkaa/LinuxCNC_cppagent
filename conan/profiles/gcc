@@ -2,7 +2,11 @@ include(default)
 
 [settings]
 compiler.libcxx=libstdc++11
+compiler.version=12
 compiler.cppstd=20
+
+[conf]
+tools.build:compiler_executables={"c": "gcc-12", "cpp": "g++-12"}
 
 [system_tools]
 cmake/>3.23.0

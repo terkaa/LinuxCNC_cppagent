@@ -717,58 +717,82 @@ namespace mtconnect {
       return changed;
     }
 
-    /// @brief variant visitor to output Value to stream
-    struct StreamOutputVisitor
+    // @brief variant visitor to output Value to stream
+struct StreamOutputVisitor
+{
+  /// @brief constructor
+  /// @param os the output stream
+  StreamOutputVisitor(std::ostream &os) : m_os(os) {}
+
+  void operator()(const std::monostate &) { m_os << "null"; }
+
+  void operator()(const EntityPtr &entity)
+  {
+    const auto &id = entity->getIdentity();
+    m_os << "Entity(" << entity->getName() << ":";
+    StreamOutputVisitor visitor(m_os);
+    std::visit(visitor, id);
+    m_os << ")";
+  }
+
+  void operator()(const EntityList &list)
+  {
+    m_os << "EntityList[";
+    for (auto e : list)
     {
-      /// @brief constructor
-      /// @param os the output stream
-      StreamOutputVisitor(std::ostream &os) : m_os(os) {}
+      StreamOutputVisitor visitor(m_os);
+      visitor(e);
+      m_os << " ";
+    }
+    m_os << "]";
+  }
 
-      void operator()(const std::monostate &) { m_os << "null"; }
+  void operator()(const DataSet &dataSet) { m_os << "DataSet(" << dataSet.size() << " items)"; }
 
-      void operator()(const EntityPtr &entity)
-      {
-        const auto &id = entity->getIdentity();
-        m_os << "Entity(" << entity->getName() << ":";
-        StreamOutputVisitor visitor(m_os);
-        std::visit(visitor, id);
-        m_os << ")";
-      }
+  void operator()(const QName &qname) { m_os << qname.str(); }
 
-      void operator()(const EntityList &list)
-      {
-        m_os << "EntityList[";
-        for (auto e : list)
-        {
-          StreamOutputVisitor visitor(m_os);
-          visitor(e);
-          m_os << " ";
-        }
-        m_os << "]";
-      }
+  void operator()(const Vector &vec)
+  {
+    m_os << "Vector[";
+    for (const auto &v : vec)
+    {
+      m_os << v << " ";
+    }
+    m_os << "]";
+  }
 
-      void operator()(const DataSet &dataSet) { m_os << "DataSet(" << dataSet.size() << " items)"; }
+  // 🔹 NEW: handle std::chrono::system_clock::time_point explicitly
+  void operator()(const std::chrono::system_clock::time_point &tp)
+  {
+    using namespace std::chrono;
+    auto t = system_clock::to_time_t(tp);
 
-      void operator()(const QName &qname) { m_os << qname.str(); }
+    // simplest: seconds since epoch
+    // m_os << t;
 
-      void operator()(const Vector &vec)
-      {
-        m_os << "Vector[";
-        for (const auto &v : vec)
-        {
-          m_os << v << " ";
-        }
-        m_os << "]";
-      }
+    // nicer: ISO 8601-ish local time
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[32];
+    if (std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &tm))
+      m_os << buf;
+    else
+      m_os << t; // fallback
+  }
 
-      template <typename T>
-      void operator()(const T &value)
-      {
-        m_os << value;
-      }
+  // generic fallback – MUST stay after the specific overloads
+  template <typename T>
+  void operator()(const T &value)
+  {
+    m_os << value;
+  }
 
-      std::ostream &m_os;
-    };
+  std::ostream &m_os;
+};
 
     /// @brief output operator for Value
     /// @param os the output stream
